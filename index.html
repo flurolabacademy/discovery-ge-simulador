@@ -1,0 +1,950 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Simulador Discovery GE - Angiografo</title>
+    <style>
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+        body { font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif; background: #1a1a2e; color: #333; overflow-x: hidden; }
+
+        .login-screen { position: fixed; top: 0; left: 0; width: 100%; height: 100%; background: linear-gradient(135deg, #1a1a2e 0%, #16213e 50%, #0f3460 100%); display: flex; flex-direction: column; align-items: center; justify-content: center; z-index: 10000; transition: opacity 0.5s; }
+        .login-screen.hidden { opacity: 0; pointer-events: none; }
+        .ge-logo { font-size: 72px; font-weight: bold; color: #00a8e8; margin-bottom: 10px; text-shadow: 0 0 20px rgba(0,168,232,0.5); }
+        .ge-subtitle { font-size: 18px; color: #8892b0; margin-bottom: 40px; letter-spacing: 3px; }
+        .login-box { background: rgba(255,255,255,0.05); border: 1px solid rgba(255,255,255,0.1); border-radius: 12px; padding: 40px; width: 400px; backdrop-filter: blur(10px); }
+        .login-box h2 { color: #e6f1ff; margin-bottom: 25px; text-align: center; font-size: 22px; }
+        .login-box input { width: 100%; padding: 12px 15px; margin-bottom: 15px; border: 1px solid rgba(255,255,255,0.2); border-radius: 6px; background: rgba(255,255,255,0.05); color: #e6f1ff; font-size: 14px; outline: none; }
+        .login-box button { width: 100%; padding: 14px; background: linear-gradient(135deg, #00a8e8, #0077b6); border: none; border-radius: 6px; color: white; font-size: 16px; font-weight: 600; cursor: pointer; margin-top: 10px; }
+
+        .app-container { display: none; height: 100vh; flex-direction: column; }
+        .app-container.active { display: flex; }
+
+        .top-bar { background: linear-gradient(180deg, #2c3e50 0%, #1a252f 100%); height: 45px; display: flex; align-items: center; justify-content: space-between; padding: 0 20px; border-bottom: 2px solid #00a8e8; }
+        .top-bar-left { display: flex; align-items: center; gap: 15px; }
+        .ge-icon { width: 30px; height: 30px; background: #00a8e8; border-radius: 50%; display: flex; align-items: center; justify-content: center; color: white; font-weight: bold; font-size: 14px; }
+        .system-name { color: #e6f1ff; font-size: 16px; font-weight: 600; }
+        .top-bar-right { display: flex; align-items: center; gap: 20px; }
+        .room-toggle { display: flex; background: rgba(255,255,255,0.1); border-radius: 20px; padding: 3px; }
+        .room-toggle button { padding: 6px 16px; border: none; border-radius: 17px; background: transparent; color: #8892b0; font-size: 12px; cursor: pointer; }
+        .room-toggle button.active { background: #00a8e8; color: white; }
+        .user-info { color: #8892b0; font-size: 12px; }
+
+        .main-content { flex: 1; display: flex; overflow: hidden; }
+
+        /* ===== PANEL: SALA DE COMANDO ===== */
+        .panel-command { display: none; width: 100%; height: 100%; background: #c5d1e0; flex-direction: column; }
+        .panel-command.active { display: flex; }
+        .command-tabs { display: flex; background: #4a5568; height: 32px; }
+        .command-tabs button { padding: 0 25px; border: none; background: transparent; color: #a0aec0; font-size: 13px; cursor: pointer; border-bottom: 3px solid transparent; }
+        .command-tabs button.active { color: #e6f1ff; border-bottom-color: #00a8e8; background: rgba(255,255,255,0.1); }
+        .command-content { flex: 1; display: flex; overflow: hidden; }
+        .command-sidebar { width: 220px; background: #a0b4c8; border-right: 1px solid #8a9bb0; display: flex; flex-direction: column; padding: 10px; overflow-y: auto; }
+        .dose-panel { background: #b8c8d8; border: 1px solid #9ab0c8; border-radius: 4px; padding: 10px; margin-bottom: 10px; }
+        .dose-panel h4 { font-size: 11px; color: #2d3748; margin-bottom: 8px; text-transform: uppercase; letter-spacing: 1px; }
+        .dose-row { display: flex; justify-content: space-between; font-size: 11px; margin-bottom: 4px; color: #4a5568; }
+        .dose-value { font-weight: 600; color: #2d3748; }
+        .anatomy-list { background: #b8c8d8; border: 1px solid #9ab0c8; border-radius: 4px; padding: 8px; flex: 1; overflow-y: auto; }
+        .anatomy-list h4 { font-size: 11px; color: #2d3748; margin-bottom: 8px; text-transform: uppercase; }
+        .anatomy-item { padding: 5px 8px; font-size: 12px; color: #2d3748; cursor: pointer; border-radius: 3px; margin-bottom: 2px; }
+        .anatomy-item:hover { background: rgba(255,255,255,0.3); }
+        .anatomy-item.selected { background: #00a8e8; color: white; }
+        .anatomy-item.sub-item { padding-left: 20px; font-size: 11px; }
+        .image-controls { margin-top: 10px; padding: 8px; background: #b8c8d8; border: 1px solid #9ab0c8; border-radius: 4px; }
+        .img-ctrl-row { display: flex; gap: 5px; margin-bottom: 5px; }
+        .img-ctrl-btn { flex: 1; padding: 6px; font-size: 10px; border: 1px solid #7a8fa8; background: #c5d1e0; border-radius: 3px; cursor: pointer; text-align: center; }
+        .patient-position { text-align: center; margin: 8px 0; }
+        .position-icon { width: 60px; height: 30px; background: #8a9bb0; border-radius: 15px; margin: 0 auto; position: relative; }
+        .position-icon::before { content: ''; position: absolute; width: 20px; height: 8px; background: #4a5568; border-radius: 4px; top: 50%; left: 50%; transform: translate(-50%, -50%); }
+        .fov-control { display: flex; align-items: center; gap: 5px; margin-top: 5px; }
+        .fov-control label { font-size: 11px; color: #4a5568; }
+        .fov-control select { flex: 1; padding: 4px; font-size: 11px; border: 1px solid #7a8fa8; background: #c5d1e0; border-radius: 3px; }
+
+        .command-center { flex: 1; display: flex; flex-direction: column; padding: 15px; overflow-y: auto; }
+        .patient-form { background: rgba(255,255,255,0.6); border: 1px solid #a0b4c8; border-radius: 6px; padding: 20px; margin-bottom: 15px; }
+        .form-header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 15px; padding-bottom: 10px; border-bottom: 2px solid #00a8e8; }
+        .form-header h3 { font-size: 14px; color: #2d3748; }
+        .test-patient-check { display: flex; align-items: center; gap: 5px; font-size: 12px; color: #4a5568; }
+        .form-row { display: flex; gap: 15px; margin-bottom: 12px; }
+        .form-group { flex: 1; }
+        .form-group label { display: block; font-size: 11px; color: #4a5568; margin-bottom: 4px; font-weight: 500; }
+        .form-group input, .form-group select { width: 100%; padding: 6px 10px; border: 1px solid #a0b4c8; background: white; border-radius: 3px; font-size: 12px; }
+        .form-group.half { flex: 0.5; }
+        .radio-group { display: flex; gap: 15px; padding-top: 5px; }
+        .radio-group label { display: flex; align-items: center; gap: 4px; font-size: 12px; cursor: pointer; }
+        .exam-info { background: rgba(255,255,255,0.6); border: 1px solid #a0b4c8; border-radius: 6px; padding: 20px; margin-bottom: 15px; }
+        .exam-info h3 { font-size: 14px; color: #2d3748; margin-bottom: 15px; }
+        .physician-select { display: flex; align-items: center; gap: 5px; }
+        .physician-select button { padding: 4px 8px; font-size: 12px; border: 1px solid #a0b4c8; background: #c5d1e0; border-radius: 3px; cursor: pointer; }
+        .action-buttons { display: flex; gap: 10px; justify-content: center; margin-top: 15px; }
+        .action-btn { padding: 10px 25px; font-size: 13px; border: 1px solid #7a8fa8; background: #c5d1e0; border-radius: 4px; cursor: pointer; }
+        .action-btn.primary { background: #00a8e8; color: white; border-color: #0077b6; }
+
+        .acquisition-panel { background: #8a9bb0; border-top: 3px solid #2c3e50; padding: 10px 15px; }
+        .acq-tabs { display: flex; gap: 2px; margin-bottom: 10px; }
+        .acq-tab { padding: 6px 20px; font-size: 12px; border: none; background: #6b7c94; color: #c5d1e0; cursor: pointer; border-radius: 3px 3px 0 0; }
+        .acq-tab.active { background: #00a8e8; color: white; }
+        .acq-sub-tabs { display: flex; gap: 2px; margin-bottom: 10px; margin-left: auto; }
+        .acq-sub-tab { padding: 4px 15px; font-size: 11px; border: none; background: #6b7c94; color: #c5d1e0; cursor: pointer; border-radius: 3px; }
+        .acq-sub-tab.active { background: #4a5568; color: white; }
+        .acq-content { display: flex; gap: 20px; align-items: flex-start; }
+        .acq-section { background: rgba(255,255,255,0.3); border-radius: 4px; padding: 10px; min-width: 200px; }
+        .acq-section h5 { font-size: 11px; color: #2d3748; margin-bottom: 8px; text-transform: uppercase; }
+        .segment-row { display: flex; align-items: center; gap: 8px; margin-bottom: 6px; }
+        .segment-label { font-size: 11px; color: #4a5568; width: 60px; }
+        .segment-label.num { width: 20px; text-align: center; font-weight: bold; color: #2d3748; }
+        .acq-select { padding: 4px 8px; font-size: 11px; border: 1px solid #7a8fa8; background: #c5d1e0; border-radius: 3px; min-width: 80px; }
+        .detail-btn { padding: 4px 12px; font-size: 11px; border: 1px solid #7a8fa8; background: #c5d1e0; border-radius: 3px; cursor: pointer; }
+        .subtract-btn { padding: 6px 20px; font-size: 12px; border: none; background: #2c3e50; color: white; border-radius: 3px; cursor: pointer; }
+        .fluoro-section { min-width: 250px; }
+        .tech-params { background: rgba(255,255,255,0.5); border: 1px solid #7a8fa8; border-radius: 3px; padding: 8px; margin-top: 8px; font-size: 11px; line-height: 1.6; }
+        .tech-params div { display: flex; justify-content: space-between; }
+        .injection-controls { display: flex; flex-direction: column; gap: 5px; }
+        .inj-row { display: flex; align-items: center; gap: 5px; }
+        .inj-row label { font-size: 11px; color: #4a5568; width: 90px; }
+        .inj-row select, .inj-row input { flex: 1; padding: 4px; font-size: 11px; border: 1px solid #7a8fa8; background: #c5d1e0; border-radius: 3px; }
+        .inj-btn { padding: 2px 6px; font-size: 10px; border: 1px solid #7a8fa8; background: #c5d1e0; border-radius: 3px; cursor: pointer; }
+
+        /* ===== PANEL: SALA DE PROCEDIMIENTOS ===== */
+        .panel-room { display: none; width: 100%; height: 100%; background: linear-gradient(180deg, #4a5568 0%, #3a4558 50%, #2d3748 100%); flex-direction: column; }
+        .panel-room.active { display: flex; }
+        .room-tabs { display: flex; background: rgba(0,0,0,0.3); height: 50px; padding: 5px 10px 0; gap: 3px; }
+        .room-tab { padding: 0 30px; border: none; background: rgba(255,255,255,0.1); color: #a0aec0; font-size: 14px; cursor: pointer; border-radius: 8px 8px 0 0; }
+        .room-tab.active { background: linear-gradient(180deg, #5a6a82 0%, #4a5a72 100%); color: #e6f1ff; }
+        .room-content { flex: 1; display: flex; padding: 20px; gap: 20px; overflow: hidden; }
+        .room-left-btns { display: flex; flex-direction: column; gap: 12px; width: 180px; }
+        .room-big-btn { padding: 15px; font-size: 13px; border: 1px solid rgba(255,255,255,0.2); background: linear-gradient(180deg, #5a6a82 0%, #3a4a62 100%); color: #e6f1ff; border-radius: 8px; cursor: pointer; display: flex; justify-content: space-between; align-items: center; box-shadow: 0 4px 6px rgba(0,0,0,0.3); }
+        .room-big-btn:hover { background: linear-gradient(180deg, #6a7a92 0%, #4a5a72 100%); transform: translateY(-2px); }
+        .room-big-btn.active { background: linear-gradient(180deg, #00a8e8 0%, #0077b6 100%); border-color: #00a8e8; }
+        .room-big-btn .arrow { font-size: 10px; color: #a0aec0; }
+        .room-center-area { flex: 1; display: flex; flex-direction: column; gap: 15px; }
+        .protocol-menu { display: none; background: rgba(0,0,0,0.4); border-radius: 10px; padding: 15px; gap: 10px; flex-wrap: wrap; }
+        .protocol-menu.active { display: flex; }
+        .protocol-col { display: flex; flex-direction: column; gap: 8px; flex: 1; min-width: 160px; }
+        .protocol-btn { padding: 12px; font-size: 12px; border: 1px solid rgba(255,255,255,0.2); background: linear-gradient(180deg, #4a5a72 0%, #3a4a62 100%); color: #e6f1ff; border-radius: 6px; cursor: pointer; display: flex; justify-content: space-between; align-items: center; }
+        .protocol-btn:hover { background: linear-gradient(180deg, #5a6a82 0%, #4a5a72 100%); }
+        .protocol-btn.selected { background: linear-gradient(180deg, #00a8e8 0%, #0077b6 100%); border-color: #00a8e8; }
+        .mode-grid { display: none; grid-template-columns: repeat(2, 1fr); gap: 10px; max-width: 300px; }
+        .mode-grid.active { display: grid; }
+        .mode-btn { padding: 15px; font-size: 14px; border: 1px solid rgba(255,255,255,0.2); background: linear-gradient(180deg, #4a5a72 0%, #3a4a62 100%); color: #e6f1ff; border-radius: 8px; cursor: pointer; box-shadow: 0 4px 6px rgba(0,0,0,0.3); }
+        .mode-btn:hover { background: linear-gradient(180deg, #5a6a82 0%, #4a5a72 100%); }
+        .mode-btn.active { background: linear-gradient(180deg, #00a8e8 0%, #0077b6 100%); border-color: #00a8e8; }
+        .room-right-btns { display: flex; flex-direction: column; gap: 12px; width: 200px; }
+        .room-right-btns .room-big-btn { height: 50px; }
+        .dropdown-menu { display: none; position: absolute; background: linear-gradient(180deg, #4a5a72 0%, #2d3748 100%); border: 1px solid rgba(255,255,255,0.2); border-radius: 8px; padding: 8px; min-width: 180px; z-index: 100; box-shadow: 0 10px 25px rgba(0,0,0,0.5); }
+        .dropdown-menu.active { display: flex; flex-direction: column; gap: 5px; }
+        .dropdown-item { padding: 8px 12px; font-size: 12px; color: #e6f1ff; cursor: pointer; border-radius: 4px; }
+        .dropdown-item:hover { background: rgba(0,168,232,0.3); }
+        .dropdown-item.selected { background: #00a8e8; }
+
+        .bottom-bar { display: flex; background: rgba(0,0,0,0.4); padding: 8px 15px; gap: 5px; }
+        .bottom-btn { padding: 8px 15px; font-size: 11px; border: 1px solid rgba(255,255,255,0.2); background: linear-gradient(180deg, #4a5a72 0%, #3a4a62 100%); color: #a0aec0; border-radius: 4px; cursor: pointer; }
+        .bottom-btn:hover { background: linear-gradient(180deg, #5a6a82 0%, #4a5a72 100%); color: #e6f1ff; }
+        .bottom-spacer { flex: 1; }
+        .timer-btn { width: 40px; display: flex; align-items: center; justify-content: center; font-size: 16px; }
+
+        /* ===== MODALS ===== */
+        .modal-overlay { display: none; position: fixed; top: 0; left: 0; width: 100%; height: 100%; background: rgba(0,0,0,0.7); z-index: 9999; align-items: center; justify-content: center; }
+        .modal-overlay.active { display: flex; }
+        .modal { background: #c5d1e0; border-radius: 8px; width: 800px; max-height: 80vh; display: flex; flex-direction: column; box-shadow: 0 20px 60px rgba(0,0,0,0.5); }
+        .modal-header { padding: 15px 20px; background: #4a5568; color: white; display: flex; justify-content: space-between; align-items: center; border-radius: 8px 8px 0 0; }
+        .modal-header h3 { font-size: 16px; }
+        .modal-close { background: none; border: none; color: white; font-size: 20px; cursor: pointer; }
+        .modal-body { padding: 20px; overflow-y: auto; flex: 1; }
+        .patient-table { width: 100%; border-collapse: collapse; font-size: 12px; }
+        .patient-table th { background: #4a5568; color: white; padding: 10px; text-align: left; font-weight: 500; }
+        .patient-table td { padding: 8px 10px; border-bottom: 1px solid #a0b4c8; color: #2d3748; }
+        .patient-table tr:hover td { background: rgba(0,168,232,0.1); }
+        .status-badge { padding: 2px 8px; border-radius: 10px; font-size: 10px; font-weight: 600; }
+        .status-completed { background: #48bb78; color: white; }
+        .status-error { background: #f56565; color: white; }
+        .modal-actions { display: flex; gap: 10px; padding: 15px 20px; background: #a0b4c8; border-radius: 0 0 8px 8px; }
+        .modal-btn { padding: 8px 16px; font-size: 12px; border: 1px solid #7a8fa8; background: #c5d1e0; border-radius: 4px; cursor: pointer; }
+
+        /* ===== FLUORO DISPLAY ===== */
+        .fluoro-display { display: none; position: fixed; top: 50%; left: 50%; transform: translate(-50%, -50%); width: 600px; height: 600px; background: #000; border: 3px solid #00a8e8; border-radius: 8px; z-index: 9998; box-shadow: 0 0 50px rgba(0,168,232,0.5); }
+        .fluoro-display.active { display: flex; align-items: center; justify-content: center; }
+        .fluoro-overlay { position: absolute; top: 10px; left: 10px; color: #00ff00; font-family: monospace; font-size: 12px; text-shadow: 0 0 5px rgba(0,255,0,0.5); }
+        .fluoro-close { position: absolute; top: 10px; right: 10px; background: rgba(255,0,0,0.7); color: white; border: none; padding: 5px 12px; border-radius: 4px; cursor: pointer; font-size: 12px; }
+
+        ::-webkit-scrollbar { width: 6px; }
+        ::-webkit-scrollbar-track { background: transparent; }
+        ::-webkit-scrollbar-thumb { background: #7a8fa8; border-radius: 3px; }
+    </style>
+</head>
+<body>
+
+<!-- ===== LOGIN SCREEN ===== -->
+<div class="login-screen" id="loginScreen">
+    <div class="ge-logo">GE</div>
+    <div class="ge-subtitle">DISCOVERY IGS 730</div>
+    <div class="login-box">
+        <h2>Iniciar Sesión</h2>
+        <input type="text" id="username" placeholder="Usuario" value="Tecnologo">
+        <input type="password" id="password" placeholder="Contraseña" value="1234">
+        <button onclick="doLogin()">Ingresar al Sistema</button>
+    </div>
+</div>
+
+<!-- ===== MAIN APP ===== -->
+<div class="app-container" id="appContainer">
+
+    <!-- Top Bar -->
+    <div class="top-bar">
+        <div class="top-bar-left">
+            <div class="ge-icon">GE</div>
+            <div class="system-name">Discovery IGS 730 - Simulador</div>
+        </div>
+        <div class="top-bar-right">
+            <div class="room-toggle">
+                <button class="active" onclick="switchRoom('command')" id="btnCommand">Sala de Comando</button>
+                <button onclick="switchRoom('room')" id="btnRoom">Sala de Procedimientos</button>
+            </div>
+            <div class="user-info" id="userDisplay">Usuario: Tecnologo</div>
+        </div>
+    </div>
+
+    <!-- Main Content -->
+    <div class="main-content">
+
+        <!-- ===== PANEL: SALA DE COMANDO ===== -->
+        <div class="panel-command active" id="panelCommand">
+
+            <!-- Tabs -->
+            <div class="command-tabs">
+                <button class="active" onclick="switchCommandTab('patients')">Pacientes</button>
+                <button onclick="switchCommandTab('exams')">Exámenes</button>
+                <button onclick="switchCommandTab('sequences')">Secuencias</button>
+                <button onclick="switchCommandTab('photos')">Fotos</button>
+                <button onclick="switchCommandTab('network')">Red</button>
+                <button onclick="switchCommandTab('prefs')">Preferencias</button>
+            </div>
+
+            <!-- Content -->
+            <div class="command-content">
+
+                <!-- Left Sidebar -->
+                <div class="command-sidebar">
+                    <div class="dose-panel">
+                        <h4>Dosis Radiación</h4>
+                        <div class="dose-row"><span>Tiempo Rx</span><span class="dose-value" id="doseTime">0:00:00</span></div>
+                        <div class="dose-row"><span>Tasa (mGy/min)</span><span class="dose-value" id="doseRate">0.0</span></div>
+                        <div class="dose-row"><span>Acumulada (mGy)</span><span class="dose-value" id="doseAccum">0</span></div>
+                        <div class="dose-row"><span>DAP (Gy·cm²)</span><span class="dose-value" id="doseDAP">0</span></div>
+                    </div>
+
+                    <div class="anatomy-list">
+                        <h4>Lista Anatómica</h4>
+                        <div class="anatomy-item selected" onclick="selectAnatomy(this)">Abdomen</div>
+                        <div class="anatomy-item sub-item" onclick="selectAnatomy(this)">1 Abdomen dose limited</div>
+                        <div class="anatomy-item sub-item" onclick="selectAnatomy(this)">Aorta</div>
+                        <div class="anatomy-item sub-item" onclick="selectAnatomy(this)">Needle Placement</div>
+                        <div class="anatomy-item sub-item" onclick="selectAnatomy(this)">Peds Abdomen</div>
+                        <div class="anatomy-item sub-item" onclick="selectAnatomy(this)">Pelvis</div>
+                        <div class="anatomy-item sub-item" onclick="selectAnatomy(this)">Single Shot</div>
+                        <div class="anatomy-item" onclick="selectAnatomy(this)">Cardiac & Combo</div>
+                        <div class="anatomy-item" onclick="selectAnatomy(this)">Chest</div>
+                        <div class="anatomy-item" onclick="selectAnatomy(this)">EP DoseSense</div>
+                    </div>
+
+                    <div class="image-controls">
+                        <div class="img-ctrl-row"><div class="img-ctrl-btn">Rotación</div><div class="img-ctrl-btn">Obturador</div></div>
+                        <div class="patient-position">
+                            <div style="font-size:10px;color:#4a5568;margin-bottom:4px;">Posición del Paciente</div>
+                            <div class="position-icon"></div>
+                            <div style="font-size:9px;color:#4a5568;margin-top:4px;">Giro Imagen</div>
+                        </div>
+                        <div class="img-ctrl-row"><div class="img-ctrl-btn">H</div><div class="img-ctrl-btn">V</div></div>
+                        <div class="fov-control"><label>FOV</label><select id="fovSelect"><option>30 cm</option><option>25 cm</option><option>20 cm</option><option>15 cm</option></select></div>
+                    </div>
+                </div>
+
+                <!-- Center Panel -->
+                <div class="command-center">
+
+                    <!-- Patient Form -->
+                    <div class="patient-form">
+                        <div class="form-header">
+                            <h3>👤 Información de Paciente</h3>
+                            <label class="test-patient-check"><input type="checkbox" id="testPatient"> Paciente de prueba</label>
+                        </div>
+
+                        <div class="form-row">
+                            <div class="form-group"><label>Apellido del paciente</label><input type="text" id="patientLastName" placeholder="Ingrese apellido"></div>
+                            <div class="form-group"><label>Nombre del paciente</label><input type="text" id="patientFirstName" placeholder="Ingrese nombre"></div>
+                            <div class="form-group"><label>Identificación</label><input type="text" id="patientID" placeholder="ID"></div>
+                        </div>
+
+                        <div class="form-row">
+                            <div class="form-group"><label>Fecha de nacimiento (dd-mm-aaaa)</label><input type="text" id="patientDOB" placeholder="01-01-1980"></div>
+                            <div class="form-group"><label>Otra identificación</label><input type="text" id="patientOtherID" placeholder=""></div>
+                            <div class="form-group"><label>Sexo</label><div class="radio-group"><label><input type="radio" name="sex" value="H"> H</label><label><input type="radio" name="sex" value="M"> M</label></div></div>
+                        </div>
+                    </div>
+
+                    <!-- Exam Info -->
+                    <div class="exam-info">
+                        <h3>📋 Información de Examen</h3>
+
+                        <div class="form-row">
+                            <div class="form-group"><label>Tipo de examen</label><select id="examType"><option>Seleccione...</option><option>Coronariografía</option><option>Angiografía Cerebral</option><option>Aortografía</option><option>Angiografía Renal</option><option>Angiografía de Miembros</option><option>Embolización</option><option>Colocación de Stent</option><option>Biopsia</option></select></div>
+                            <div class="form-group"><label>Fecha del examen</label><input type="text" id="examDate" readonly></div>
+                            <div class="form-group"><label>ID del estudio</label><input type="text" id="studyID" readonly></div>
+                        </div>
+
+                        <div class="form-row">
+                            <div class="form-group half"><label>Estatura (cm)</label><input type="number" id="patientHeight" placeholder="170" onchange="convertHeight()"></div>
+                            <div class="form-group half"><label>(ft)</label><input type="text" id="patientHeightFt" readonly></div>
+                            <div class="form-group half"><label>Peso (Kg)</label><input type="number" id="patientWeight" placeholder="70" onchange="convertWeight()"></div>
+                            <div class="form-group half"><label>(Lbs)</label><input type="text" id="patientWeightLbs" readonly></div>
+                            <div class="form-group half"><label>Dist. cabeza-mesa (cm)</label><input type="number" id="patientDistance" placeholder="100" onchange="convertDistance()"></div>
+                            <div class="form-group half"><label>(in)</label><input type="text" id="patientDistanceIn" readonly></div>
+                        </div>
+
+                        <div class="form-row">
+                            <div class="form-group"><label>Nombre del médico</label><div class="physician-select"><select id="physician" style="flex:1;"><option>Seleccione médico...</option><option>Dr. García - Cardiología</option><option>Dr. Martínez - Neuroradiología</option><option>Dr. López - Radiología Intervencionista</option><option>Dra. Rodríguez - Angiología</option></select><button onclick="addPhysician()">+</button><button onclick="removePhysician()">-</button></div></div>
+                            <div class="form-group"><label>N° de acceso</label><input type="text" id="accessNumber" readonly></div>
+                        </div>
+
+                        <div class="action-buttons">
+                            <button class="action-btn primary" onclick="startExam()">Iniciar examen</button>
+                            <button class="action-btn" onclick="navigateExam(-1)">◄</button>
+                            <span style="font-size:13px;color:#4a5568;padding-top:8px;">Examen: <span id="examCounter">1 / 1</span></span>
+                            <button class="action-btn" onclick="navigateExam(1)">►</button>
+                            <button class="action-btn primary" onclick="applyExam()">Aplicar</button>
+                            <button class="action-btn" onclick="cancelExam()">Cancelar</button>
+                        </div>
+                    </div>
+
+                </div>
+
+            </div>
+
+            <!-- Acquisition Panel -->
+            <div class="acquisition-panel">
+                <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;">
+                    <div class="acq-tabs">
+                        <button class="acq-tab active" onclick="switchAcqTab('dynamic')">Dynamic</button>
+                        <button class="acq-tab" onclick="switchAcqTab('dsa')">DSA</button>
+                        <button class="acq-tab" onclick="switchAcqTab('chase')">Chase</button>
+                        <button class="acq-tab" onclick="switchAcqTab('bolus')">Bolus</button>
+                        <button class="acq-tab" onclick="switchAcqTab('3d')">3D</button>
+                        <button class="acq-tab" onclick="switchAcqTab('3dtc')">3D TC</button>
+                    </div>
+                    <div class="acq-sub-tabs">
+                        <button class="acq-sub-tab active">No Sub</button>
+                        <button class="acq-sub-tab">Sub</button>
+                        <button class="acq-sub-tab">Roadmap</button>
+                    </div>
+                </div>
+
+                <div class="acq-content" id="acqContent">
+                    <div class="acq-section">
+                        <h5>Grabar</h5>
+                        <div style="display:flex;gap:15px;margin-bottom:8px;"><span style="font-size:11px;color:#4a5568;font-weight:600;">Segm.</span><span class="segment-label num">①</span><span class="segment-label num">②</span><span class="segment-label num">③</span></div>
+                        <div class="segment-row"><span class="segment-label">Vel. imagen</span><select class="acq-select" onchange="updateTechParams()"><option>4 img/s</option><option>0.5 img/s</option><option>1 img/s</option><option>2 img/s</option><option>7.5 img/s</option></select><select class="acq-select"><option>2 img/s</option><option>0.5 img/s</option><option>1 img/s</option><option>4 img/s</option><option>7.5 img/s</option></select><select class="acq-select"><option>1 img/s</option><option>0.5 img/s</option><option>2 img/s</option><option>4 img/s</option><option>7.5 img/s</option></select></div>
+                        <div class="segment-row"><span class="segment-label">Duración</span><select class="acq-select"><option>5 s</option><option>0 s</option><option>1 s</option><option>3 s</option><option>10 s</option><option>15 s</option><option>20 s</option><option>30 s</option></select><select class="acq-select"><option>5 s</option><option>0 s</option><option>1 s</option><option>3 s</option><option>10 s</option></select><select class="acq-select"><option>10 s</option><option>0 s</option><option>1 s</option><option>5 s</option><option>15 s</option></select></div>
+                        <div style="margin-top:10px;display:flex;gap:10px;align-items:center;"><span style="font-size:11px;color:#4a5568;">Detalle</span><button class="detail-btn">Normal ▼</button><button class="subtract-btn" onclick="toggleSubtract()">Sustraer</button></div>
+                    </div>
+
+                    <div class="acq-section"><h5>Inyección</h5><div class="injection-controls"><div class="inj-row"><label>Inyecc. Autom.</label><select><option>Yodo</option><option>CO2</option><option>Salino</option></select></div><div class="inj-row"><label>Retraso Inyec.</label><input type="text" value="0.5 s" readonly><button class="inj-btn">+/-</button></div><div class="inj-row"><label>Retr. R-X</label><input type="text" value="0 s" readonly><button class="inj-btn">+/-</button></div></div></div>
+
+                    <div class="acq-section fluoro-section"><h5>Fluoro</h5><div class="segment-row"><span class="segment-label">Vel. imagen</span><select class="acq-select" onchange="updateFluoroParams()"><option>3.75 img/s</option><option>7.5 img/s</option><option>15 img/s</option><option>30 img/s</option></select></div><div class="segment-row"><span class="segment-label">Detalle</span><button class="detail-btn">Bajo ▼</button></div><div style="margin-top:10px;font-size:11px;color:#4a5568;"><div style="margin-bottom:4px;">Tmp. Total: <span id="fluoroTime">0:00:00</span></div></div><div class="tech-params" id="fluoroParams"><div><span>0.3 mmCu</span><span>0.3 mmCu</span></div><div><span>75 kV</span><span>73 kV</span></div><div><span>166.7 mA</span><span>0.3 mA</span></div><div><span>40 ms</span><span>0.3 mA</span></div></div></div>
+
+                    <div class="acq-section"><h5>Parámetros Técnicos</h5><div class="tech-params" id="techParams"><div><span>0.3 mmCu</span></div><div><span>75 kV</span></div><div><span>166.7 mA</span></div><div><span>40 ms</span></div></div></div>
+                </div>
+            </div>
+
+        </div>
+
+        <!-- ===== PANEL: SALA DE PROCEDIMIENTOS ===== -->
+        <div class="panel-room" id="panelRoom">
+            <div class="room-tabs">
+                <button class="room-tab active" onclick="switchRoomTab('grabar')">Grabar</button>
+                <button class="room-tab" onclick="switchRoomTab('fluoro')">Fluoro</button>
+                <button class="room-tab" onclick="switchRoomTab('revision')">Revisión</button>
+                <button class="room-tab" onclick="switchRoomTab('dosis')">Dosis</button>
+            </div>
+
+            <div class="room-content">
+                <div class="room-left-btns">
+                    <button class="room-big-btn" onclick="toggleProtocolMenu()">Protocolos <span class="arrow">▼</span></button>
+                    <button class="room-big-btn" onclick="toggleImageRotate()">Giro Imagen <span class="arrow">▼</span></button>
+                    <button class="room-big-btn" id="btnBlockRX" onclick="toggleBlockRX()">Bloquear R-X</button>
+                    <button class="room-big-btn" onclick="endExam()">Fin examen</button>
+                </div>
+
+                <div class="room-center-area">
+                    <div class="protocol-menu" id="protocolMenu">
+                        <div class="protocol-col">
+                            <button class="protocol-btn selected" onclick="selectProtocol(this)">Abdomen ▼</button>
+                            <button class="protocol-btn" onclick="selectProtocol(this)">Cardiac & Combo ▼</button>
+                            <button class="protocol-btn" onclick="selectProtocol(this)">Chest ▼</button>
+                            <button class="protocol-btn" onclick="selectProtocol(this)">EP DoseSense ▼</button>
+                            <button class="protocol-btn" onclick="selectProtocol(this)">Head ▼</button>
+                        </div>
+                        <div class="protocol-col">
+                            <button class="protocol-btn" onclick="selectProtocol(this)">1 Abdomen dose limited</button>
+                            <button class="protocol-btn" onclick="selectProtocol(this)">Aorta</button>
+                            <button class="protocol-btn" onclick="selectProtocol(this)">Needle Placement</button>
+                            <button class="protocol-btn" onclick="selectProtocol(this)">Peds Abdomen</button>
+                            <button class="protocol-btn" onclick="selectProtocol(this)">Pelvis</button>
+                            <button class="protocol-btn" onclick="selectProtocol(this)">Single Shot</button>
+                        </div>
+                    </div>
+
+                    <div class="mode-grid active" id="modeGrid">
+                        <button class="mode-btn" onclick="selectMode(this)">Dynamic</button>
+                        <button class="mode-btn active" onclick="selectMode(this)">DSA</button>
+                        <button class="mode-btn" onclick="selectMode(this)">Chase</button>
+                        <button class="mode-btn" onclick="selectMode(this)">Bolus</button>
+                        <button class="mode-btn" onclick="selectMode(this)">3D</button>
+                        <button class="mode-btn" onclick="selectMode(this)">3D TC</button>
+                    </div>
+
+                    <div class="mode-grid" id="fluoroGrid">
+                        <button class="mode-btn active" onclick="selectFluoroMode(this)">No Sub</button>
+                        <button class="mode-btn" onclick="selectFluoroMode(this)">Sub</button>
+                        <button class="mode-btn" onclick="selectFluoroMode(this)">Roadmap</button>
+                    </div>
+
+                    <div class="mode-grid" id="revisionGrid" style="grid-template-columns: repeat(2, 1fr); max-width: 400px;">
+                        <button class="mode-btn" onclick="showRevisionTool('zoom')">Zoom</button>
+                        <button class="mode-btn" onclick="showRevisionTool('subtract')">Sustraer</button>
+                        <button class="mode-btn" onclick="showRevisionTool('brightness')">Brillo Contraste</button>
+                        <button class="mode-btn" onclick="showRevisionTool('mask')">Selec. Másc.</button>
+                        <button class="mode-btn" onclick="showRevisionTool('filter')">Filtro</button>
+                        <button class="mode-btn" onclick="showRevisionTool('pixel')">Cambiar Pixel</button>
+                    </div>
+
+                    <div class="mode-grid" id="dosisGrid" style="grid-template-columns: 1fr; max-width: 250px;">
+                        <button class="mode-btn" onclick="showDosisTool('reduction')">Reducción de dosis</button>
+                        <button class="mode-btn" onclick="showDosisTool('dosemap')">Dose Map</button>
+                        <button class="mode-btn" onclick="showDosisTool('default')">Dosis de protocolo por defecto</button>
+                    </div>
+                </div>
+
+                <div class="room-right-btns">
+                    <button class="room-big-btn" id="btnModoAdq" onclick="toggleDropdown('modoAdq')">Modo adq. <span class="arrow">▼</span></button>
+                    <button class="room-big-btn" id="btnSustraer" onclick="toggleSubtractRoom()">Sustraer</button>
+                    <button class="room-big-btn" id="btnDetalle" onclick="toggleDropdown('detalle')">Detalle <span class="arrow">▼</span></button>
+                    <button class="room-big-btn" id="btnVelImagen" onclick="toggleDropdown('velImagen')">Vel. Imagen/Duración <span class="arrow">▼</span></button>
+                    <button class="room-big-btn" id="btnRetrRX" onclick="toggleDropdown('retrRX')">Retr. R-X <span class="arrow">▼</span></button>
+                    <button class="room-big-btn" id="btnRetrasoInyec" onclick="toggleDropdown('retrasoInyec')">Retraso Inyec. <span class="arrow">▼</span></button>
+                </div>
+
+                <div class="dropdown-menu" id="dropdownModoAdq"><div class="dropdown-item selected" onclick="selectDropdown(this,'modoAdq')">DSA</div><div class="dropdown-item" onclick="selectDropdown(this,'modoAdq')">Dynamic</div><div class="dropdown-item" onclick="selectDropdown(this,'modoAdq')">Chase</div><div class="dropdown-item" onclick="selectDropdown(this,'modoAdq')">Bolus</div></div>
+                <div class="dropdown-menu" id="dropdownDetalle"><div class="dropdown-item selected" onclick="selectDropdown(this,'detalle')">Normal</div><div class="dropdown-item" onclick="selectDropdown(this,'detalle')">Bajo</div></div>
+                <div class="dropdown-menu" id="dropdownVelImagen"><div class="dropdown-item selected" onclick="selectDropdown(this,'velImagen')">5 img/s</div><div class="dropdown-item" onclick="selectDropdown(this,'velImagen')">15 img/s</div><div class="dropdown-item" onclick="selectDropdown(this,'velImagen')">30 img/s</div></div>
+                <div class="dropdown-menu" id="dropdownRetrRX"><div class="dropdown-item selected" onclick="selectDropdown(this,'retrRX')">0 s</div><div class="dropdown-item" onclick="selectDropdown(this,'retrRX')">0.5 s</div><div class="dropdown-item" onclick="selectDropdown(this,'retrRX')">1 s</div></div>
+                <div class="dropdown-menu" id="dropdownRetrasoInyec"><div class="dropdown-item selected" onclick="selectDropdown(this,'retrasoInyec')">0 s</div><div class="dropdown-item" onclick="selectDropdown(this,'retrasoInyec')">0.5 s</div><div class="dropdown-item" onclick="selectDropdown(this,'retrasoInyec')">1 s</div></div>
+            </div>
+
+            <div class="bottom-bar">
+                <button class="bottom-btn" onclick="toggleAutoInject()">Inyecc. Autom.</button>
+                <button class="bottom-btn" onclick="showMenu()">Menú</button>
+                <button class="bottom-btn" onclick="recupSecuenc()">Recup. Secuenc.</button>
+                <button class="bottom-btn" onclick="recupFoto()">Recup. Foto</button>
+                <button class="bottom-btn" onclick="guardarFoto()">Guardar Foto</button>
+                <div class="bottom-spacer"></div>
+                <button class="bottom-btn timer-btn" onclick="toggleTimer()">⏱️</button>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- ===== PATIENT LIST MODAL ===== -->
+<div class="modal-overlay" id="patientModal">
+    <div class="modal">
+        <div class="modal-header"><h3>Browser Paciente - Lista de Trabajo</h3><button class="modal-close" onclick="closePatientModal()">×</button></div>
+        <div class="modal-body">
+            <table class="patient-table">
+                <thead><tr><th>Estado</th><th>Fecha</th><th>Nombre</th><th>ID</th><th>Fecha Nac.</th><th>Tipo Examen</th><th>Médico</th></tr></thead>
+                <tbody id="patientTableBody">
+                    <tr><td><span class="status-badge status-completed">Completado</span></td><td>01-May-2026</td><td>SHEEN CUBA DE SAAVEDRA</td><td>118993</td><td>17-Feb-1952</td><td>Coronariografía</td><td>Dr. García</td></tr>
+                    <tr><td><span class="status-badge status-completed">Completado</span></td><td>01-May-2026</td><td>BRUCE NOROÑA DE VALDEZ</td><td>1340891</td><td>03-Sep-1938</td><td>Angiografía Cerebral</td><td>Dr. Martínez</td></tr>
+                    <tr><td><span class="status-badge status-completed">Completado</span></td><td>01-May-2026</td><td>FLORES RAMIREZ, BEATRIZ G.</td><td>421462</td><td>28-Ene-1963</td><td>Aortografía</td><td>Dr. López</td></tr>
+                    <tr><td><span class="status-badge status-error">ERROR</span></td><td>30-Abr-2026</td><td>TEST ABRIL</td><td>00000001</td><td>08-Feb-2017</td><td>Embolización</td><td>Dra. Rodríguez</td></tr>
+                    <tr><td><span class="status-badge status-completed">Completado</span></td><td>29-Abr-2026</td><td>NINA SUCA, JACQUELINE YE.</td><td>830258</td><td>03-Abr-2026</td><td>Colocación de Stent</td><td>Dr. García</td></tr>
+                </tbody>
+            </table>
+        </div>
+        <div class="modal-actions">
+            <button class="modal-btn" onclick="newPatient()">Nuevo paciente</button>
+            <button class="modal-btn" onclick="newExam()">Nuevo examen</button>
+            <button class="modal-btn" onclick="deletePatient()">Borrar</button>
+            <button class="modal-btn" onclick="patientInfo()">Info</button>
+            <button class="modal-btn" onclick="refreshList()">Actualizar</button>
+            <button class="modal-btn" onclick="closePatientModal()">Cerrar</button>
+        </div>
+    </div>
+</div>
+
+<!-- ===== FLUORO DISPLAY ===== -->
+<div class="fluoro-display" id="fluoroDisplay">
+    <div class="fluoro-overlay">
+        <div>FLUOROSCOPIA ACTIVA</div>
+        <div>Tiempo: <span id="fluoroTimer">0:00:00</span></div>
+        <div>Dosis: <span id="fluoroDose">0.0</span> mGy</div>
+    </div>
+    <button class="fluoro-close" onclick="stopFluoro()">DETENER (ESC)</button>
+    <div style="color:#00ff00;font-size:24px;text-align:center;">
+        <div style="margin-bottom:20px;">⚡ SIMULACIÓN DE FLUOROSCOPIA ⚡</div>
+        <div style="font-size:14px;color:#888;">En un equipo real, aquí se mostraría la imagen del paciente</div>
+        <div style="margin-top:30px;font-size:12px;color:#00a8e8;">
+            <div>LAO: 0° | CRA: 0°</div>
+            <div>SID: 100 cm</div>
+            <div>kV: 75 | mA: 166.7 | ms: 40</div>
+        </div>
+    </div>
+</div>
+
+<script>
+// ===== STATE =====
+let currentRoom = 'command';
+let currentCommandTab = 'patients';
+let currentAcqTab = 'dynamic';
+let currentRoomTab = 'grabar';
+let examCount = 1;
+let currentExam = 1;
+let patients = [];
+let fluoroActive = false;
+let fluoroInterval = null;
+let fluoroSeconds = 0;
+let doseAccumulated = 0;
+let timerActive = false;
+let timerInterval = null;
+let timerSeconds = 0;
+
+// ===== LOGIN =====
+function doLogin() {
+    const username = document.getElementById('username').value;
+    if (username) {
+        document.getElementById('userDisplay').textContent = 'Usuario: ' + username;
+        document.getElementById('loginScreen').classList.add('hidden');
+        setTimeout(() => {
+            document.getElementById('loginScreen').style.display = 'none';
+            document.getElementById('appContainer').classList.add('active');
+        }, 500);
+    }
+}
+
+// ===== ROOM SWITCHING =====
+function switchRoom(room) {
+    currentRoom = room;
+    document.getElementById('btnCommand').classList.toggle('active', room === 'command');
+    document.getElementById('btnRoom').classList.toggle('active', room === 'room');
+    document.getElementById('panelCommand').classList.toggle('active', room === 'command');
+    document.getElementById('panelRoom').classList.toggle('active', room === 'room');
+}
+
+// ===== COMMAND TABS =====
+function switchCommandTab(tab) {
+    currentCommandTab = tab;
+    document.querySelectorAll('.command-tabs button').forEach(btn => btn.classList.remove('active'));
+    event.target.classList.add('active');
+
+    if (tab === 'exams') {
+        openPatientModal();
+    }
+}
+
+// ===== ACQUISITION TABS =====
+function switchAcqTab(tab) {
+    currentAcqTab = tab;
+    document.querySelectorAll('.acq-tab').forEach(btn => btn.classList.remove('active'));
+    event.target.classList.add('active');
+    updateAcqContent(tab);
+}
+
+function updateAcqContent(tab) {
+    const content = document.getElementById('acqContent');
+    // Update tech params based on tab
+    const params = {
+        'dynamic': { mmCu: '0.3', kV: '75', mA: '166.7', ms: '40' },
+        'dsa': { mmCu: '0.2', kV: '82', mA: '165.3', ms: '43' },
+        'chase': { mmCu: '0.2', kV: '68', mA: '303.1', ms: '7' },
+        'bolus': { mmCu: '0.1', kV: '72', mA: '441.1', ms: '3' },
+        '3d': { mmCu: '0.1', kV: '65', mA: '79', ms: '7' },
+        '3dtc': { mmCu: '0.3', kV: '82', mA: '52.5', ms: '7' }
+    };
+
+    const p = params[tab] || params['dynamic'];
+    document.getElementById('techParams').innerHTML = `
+        <div><span>${p.mmCu} mmCu</span></div>
+        <div><span>${p.kV} kV</span></div>
+        <div><span>${p.mA} mA</span></div>
+        <div><span>${p.ms} ms</span></div>
+    `;
+}
+
+// ===== ROOM TABS =====
+function switchRoomTab(tab) {
+    currentRoomTab = tab;
+    document.querySelectorAll('.room-tab').forEach(btn => btn.classList.remove('active'));
+    event.target.classList.add('active');
+
+    // Show/hide appropriate grids
+    document.getElementById('modeGrid').classList.toggle('active', tab === 'grabar');
+    document.getElementById('fluoroGrid').classList.toggle('active', tab === 'fluoro');
+    document.getElementById('revisionGrid').classList.toggle('active', tab === 'revision');
+    document.getElementById('dosisGrid').classList.toggle('active', tab === 'dosis');
+    document.getElementById('protocolMenu').classList.remove('active');
+}
+
+// ===== ANATOMY SELECTION =====
+function selectAnatomy(el) {
+    document.querySelectorAll('.anatomy-item').forEach(item => item.classList.remove('selected'));
+    el.classList.add('selected');
+}
+
+// ===== CONVERSIONS =====
+function convertHeight() {
+    const cm = document.getElementById('patientHeight').value;
+    if (cm) {
+        const ft = (cm / 30.48).toFixed(2);
+        document.getElementById('patientHeightFt').value = ft + ' ft';
+    }
+}
+
+function convertWeight() {
+    const kg = document.getElementById('patientWeight').value;
+    if (kg) {
+        const lbs = (kg * 2.20462).toFixed(1);
+        document.getElementById('patientWeightLbs').value = lbs + ' lbs';
+    }
+}
+
+function convertDistance() {
+    const cm = document.getElementById('patientDistance').value;
+    if (cm) {
+        const inches = (cm / 2.54).toFixed(1);
+        document.getElementById('patientDistanceIn').value = inches + ' in';
+    }
+}
+
+// ===== EXAM FUNCTIONS =====
+function startExam() {
+    const lastName = document.getElementById('patientLastName').value;
+    const firstName = document.getElementById('patientFirstName').value;
+    const id = document.getElementById('patientID').value;
+
+    if (!lastName || !firstName) {
+        alert('Por favor ingrese el nombre y apellido del paciente');
+        return;
+    }
+
+    // Generate IDs
+    const now = new Date();
+    document.getElementById('examDate').value = now.toLocaleDateString('es-ES');
+    document.getElementById('studyID').value = 'STU' + Date.now().toString().slice(-8);
+    document.getElementById('accessNumber').value = 'ACC' + Math.floor(Math.random() * 1000000);
+
+    // Add to patient list
+    const patient = {
+        name: lastName + ', ' + firstName,
+        id: id || 'N/A',
+        date: now.toLocaleDateString('es-ES'),
+        type: document.getElementById('examType').value,
+        physician: document.getElementById('physician').value,
+        status: 'En progreso'
+    };
+    patients.push(patient);
+
+    alert('Examen iniciado para: ' + firstName + ' ' + lastName);
+
+    // Start dose monitoring
+    startDoseMonitoring();
+}
+
+function applyExam() {
+    alert('Cambios aplicados correctamente');
+}
+
+function cancelExam() {
+    if (confirm('¿Cancelar el examen actual?')) {
+        document.getElementById('patientLastName').value = '';
+        document.getElementById('patientFirstName').value = '';
+        document.getElementById('patientID').value = '';
+        document.getElementById('examDate').value = '';
+        document.getElementById('studyID').value = '';
+        document.getElementById('accessNumber').value = '';
+    }
+}
+
+function navigateExam(dir) {
+    currentExam += dir;
+    if (currentExam < 1) currentExam = 1;
+    if (currentExam > examCount) currentExam = examCount;
+    document.getElementById('examCounter').textContent = currentExam + ' / ' + examCount;
+}
+
+// ===== DOSE MONITORING =====
+function startDoseMonitoring() {
+    setInterval(() => {
+        if (fluoroActive) {
+            doseAccumulated += 0.1;
+            document.getElementById('doseAccum').textContent = doseAccumulated.toFixed(1);
+            document.getElementById('doseRate').textContent = (Math.random() * 2 + 0.5).toFixed(1);
+            document.getElementById('doseDAP').textContent = (doseAccumulated * 1.5).toFixed(1);
+        }
+    }, 1000);
+}
+
+// ===== FLUORO FUNCTIONS =====
+function updateFluoroParams() {
+    const vel = event.target.value;
+    const params = {
+        '3.75 img/s': { kV: '80', mA: '0.2' },
+        '7.5 img/s': { kV: '75', mA: '0.3' },
+        '15 img/s': { kV: '73', mA: '0.3' },
+        '30 img/s': { kV: '70', mA: '0.4' }
+    };
+    const p = params[vel];
+    if (p) {
+        document.getElementById('fluoroParams').innerHTML = `
+            <div><span>0.3 mmCu</span><span>0.3 mmCu</span></div>
+            <div><span>${p.kV} kV</span><span>${p.kV} kV</span></div>
+            <div><span>${p.mA} mA</span><span>${p.mA} mA</span></div>
+            <div><span>40 ms</span><span>40 ms</span></div>
+        `;
+    }
+}
+
+function toggleSubtract() {
+    alert('Sustracción activada/desactivada');
+}
+
+// ===== ROOM PANEL FUNCTIONS =====
+function toggleProtocolMenu() {
+    document.getElementById('protocolMenu').classList.toggle('active');
+}
+
+function selectProtocol(btn) {
+    document.querySelectorAll('.protocol-btn').forEach(b => b.classList.remove('selected'));
+    btn.classList.add('selected');
+}
+
+function selectMode(btn) {
+    document.querySelectorAll('#modeGrid .mode-btn').forEach(b => b.classList.remove('active'));
+    btn.classList.add('active');
+}
+
+function selectFluoroMode(btn) {
+    document.querySelectorAll('#fluoroGrid .mode-btn').forEach(b => b.classList.remove('active'));
+    btn.classList.add('active');
+}
+
+function toggleImageRotate() {
+    alert('Giro de imagen: Horizontal/Vertical');
+}
+
+function toggleBlockRX() {
+    const btn = document.getElementById('btnBlockRX');
+    btn.classList.toggle('active');
+    alert(btn.classList.contains('active') ? 'Rayos X BLOQUEADOS' : 'Rayos X DESBLOQUEADOS');
+}
+
+function endExam() {
+    if (confirm('¿Finalizar el examen actual?')) {
+        alert('Examen finalizado. Datos guardados.');
+        stopFluoro();
+    }
+}
+
+function toggleDropdown(type) {
+    // Close all dropdowns
+    document.querySelectorAll('.dropdown-menu').forEach(d => d.classList.remove('active'));
+    // Open selected
+    const dropdown = document.getElementById('dropdown' + type.charAt(0).toUpperCase() + type.slice(1));
+    if (dropdown) dropdown.classList.add('active');
+}
+
+function selectDropdown(item, type) {
+    const dropdown = item.parentElement;
+    dropdown.querySelectorAll('.dropdown-item').forEach(i => i.classList.remove('selected'));
+    item.classList.add('selected');
+    dropdown.classList.remove('active');
+
+    // Update button text
+    const btnMap = {
+        'modoAdq': 'btnModoAdq',
+        'detalle': 'btnDetalle',
+        'velImagen': 'btnVelImagen',
+        'retrRX': 'btnRetrRX',
+        'retrasoInyec': 'btnRetrasoInyec'
+    };
+    const btnId = btnMap[type];
+    if (btnId) {
+        const btn = document.getElementById(btnId);
+        const text = item.textContent;
+        const baseText = btn.innerHTML.split('<')[0].trim();
+        btn.innerHTML = baseText + ' <span class="arrow">▼</span>';
+    }
+}
+
+function toggleSubtractRoom() {
+    const btn = document.getElementById('btnSustraer');
+    btn.classList.toggle('active');
+    alert('Sustraer: ' + (btn.classList.contains('active') ? 'ACTIVADO' : 'DESACTIVADO'));
+}
+
+// ===== BOTTOM BAR FUNCTIONS =====
+function toggleAutoInject() {
+    alert('Inyección automática activada');
+}
+
+function showMenu() {
+    alert('Menú del sistema');
+}
+
+function recupSecuenc() {
+    alert('Recuperando secuencia...');
+}
+
+function recupFoto() {
+    alert('Recuperando foto...');
+}
+
+function guardarFoto() {
+    alert('Foto guardada');
+}
+
+function toggleTimer() {
+    timerActive = !timerActive;
+    if (timerActive) {
+        timerInterval = setInterval(() => {
+            timerSeconds++;
+            const mins = Math.floor(timerSeconds / 60);
+            const secs = timerSeconds % 60;
+            document.getElementById('fluoroTime').textContent = 
+                '0:' + String(mins).padStart(2, '0') + ':' + String(secs).padStart(2, '0');
+        }, 1000);
+    } else {
+        clearInterval(timerInterval);
+    }
+}
+
+// ===== REVISION TOOLS =====
+function showRevisionTool(tool) {
+    const tools = {
+        'zoom': 'Zoom activado',
+        'subtract': 'Sustracción activada',
+        'brightness': 'Ajuste de brillo/contraste',
+        'mask': 'Selección de máscara',
+        'filter': 'Filtro aplicado',
+        'pixel': 'Cambio de píxel'
+    };
+    alert(tools[tool] || 'Herramienta activada');
+}
+
+// ===== DOSIS TOOLS =====
+function showDosisTool(tool) {
+    const tools = {
+        'reduction': 'Reducción de dosis activada',
+        'dosemap': 'Dose Map generado',
+        'default': 'Dosis por defecto restaurada'
+    };
+    alert(tools[tool] || 'Herramienta de dosis activada');
+}
+
+// ===== MODAL FUNCTIONS =====
+function openPatientModal() {
+    document.getElementById('patientModal').classList.add('active');
+}
+
+function closePatientModal() {
+    document.getElementById('patientModal').classList.remove('active');
+}
+
+function newPatient() {
+    closePatientModal();
+    switchRoom('command');
+    document.getElementById('patientLastName').focus();
+}
+
+function newExam() {
+    alert('Nuevo examen creado');
+}
+
+function deletePatient() {
+    if (confirm('¿Eliminar paciente seleccionado?')) {
+        alert('Paciente eliminado');
+    }
+}
+
+function patientInfo() {
+    alert('Información del paciente');
+}
+
+function refreshList() {
+    alert('Lista actualizada');
+}
+
+// ===== FLUORO DISPLAY =====
+function startFluoro() {
+    fluoroActive = true;
+    document.getElementById('fluoroDisplay').classList.add('active');
+    fluoroInterval = setInterval(() => {
+        fluoroSeconds++;
+        const mins = Math.floor(fluoroSeconds / 60);
+        const secs = fluoroSeconds % 60;
+        document.getElementById('fluoroTimer').textContent = 
+            mins + ':' + String(secs).padStart(2, '0');
+    }, 1000);
+}
+
+function stopFluoro() {
+    fluoroActive = false;
+    clearInterval(fluoroInterval);
+    document.getElementById('fluoroDisplay').classList.remove('active');
+}
+
+// ===== PHYSICIAN FUNCTIONS =====
+function addPhysician() {
+    const name = prompt('Nombre del nuevo médico:');
+    if (name) {
+        const select = document.getElementById('physician');
+        const option = document.createElement('option');
+        option.text = name;
+        select.add(option);
+    }
+}
+
+function removePhysician() {
+    const select = document.getElementById('physician');
+    if (select.selectedIndex > 0) {
+        select.remove(select.selectedIndex);
+    }
+}
+
+// ===== KEYBOARD SHORTCUTS =====
+document.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape') {
+        stopFluoro();
+        closePatientModal();
+        document.querySelectorAll('.dropdown-menu').forEach(d => d.classList.remove('active'));
+    }
+    if (e.key === 'f' || e.key === 'F') {
+        if (!fluoroActive) startFluoro();
+    }
+});
+
+// ===== INIT =====
+document.addEventListener('DOMContentLoaded', () => {
+    // Set current date
+    const now = new Date();
+    document.getElementById('examDate').value = now.toLocaleDateString('es-ES');
+    document.getElementById('studyID').value = 'STU' + Date.now().toString().slice(-8);
+    document.getElementById('accessNumber').value = 'ACC' + Math.floor(Math.random() * 1000000);
+});
+
+// Close dropdowns when clicking outside
+document.addEventListener('click', (e) => {
+    if (!e.target.closest('.room-big-btn') && !e.target.closest('.dropdown-menu')) {
+        document.querySelectorAll('.dropdown-menu').forEach(d => d.classList.remove('active'));
+    }
+});
+</script>
+</body>
+</html>
